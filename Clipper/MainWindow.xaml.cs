@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using Microsoft.VisualBasic.FileIO;
 using SD = System.Drawing;
 using WF = System.Windows.Forms;
@@ -33,7 +34,7 @@ public partial class MainWindow : Window
         OnlyInGameBox.IsChecked = settings.RecordOnlyInGame;
         ClipDeathsBox.IsChecked = settings.ValorantClipDeaths;
         AutoHighlightsBox.IsChecked = settings.ValorantAutoHighlights;
-        foreach (string name in new[] { "전체", "킬", "데스", "수동", "편집·기타" }) FilterBox.Items.Add(name);
+        foreach (string name in new[] { "전체", "킬", "데스", "수동", "기타" }) FilterBox.Items.Add(name);
         FilterBox.SelectedIndex = 0;
         try { AutoStartBox.IsChecked = AutoStart.IsEnabled; } catch { AutoStartBox.IsEnabled = false; }
         foreach (string name in new[] { "안 함", "7일 후", "30일 후", "90일 후" }) AutoDeleteBox.Items.Add(name);
@@ -80,6 +81,7 @@ public partial class MainWindow : Window
         CheckUpdatesBox.Visibility = Updater.Repo(_settings).Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         Updater.FoundChanged += () => Dispatcher.BeginInvoke(ShowUpdateBar);
         ShowUpdateBar();
+        _playTimer.Tick += (_, _) => PlayTick();
         Activated += (_, _) => { RefreshClips(); ShowFfmpegBar(); };
         ShowFfmpegBar();
         RefreshClips();
@@ -252,14 +254,27 @@ public partial class MainWindow : Window
         RefreshClips();
     }
 
-    private void UpdateHint() =>
+    private void UpdateHint()
+    {
         HintText.Text = $"{_settings.Hotkey} — 직전 {_settings.ClipSeconds}초 저장";
+        SaveButtonText.Text = $"지금 저장  ·  {_settings.Hotkey}";
+    }
 
     public void RefreshClips()
+    {
+        // The list is emptied and filled again; what is shown beside it changes only if the choice really did.
+        _refreshing = true;
+        try { FillClips(); }
+        finally { _refreshing = false; }
+        UpdateDetail();
+    }
+
+    private void FillClips()
     {
         var selected = ClipList.SelectedItems.Cast<ClipItem>().Select(c => c.Path).ToHashSet();
         ClipList.Items.Clear();
         CountText.Text = "";
+        _clipsInFolder = 0;
         if (!Directory.Exists(_settings.OutputDir)) return;
 
         var files = new DirectoryInfo(_settings.OutputDir).GetFiles("*.mp4")
@@ -275,7 +290,8 @@ public partial class MainWindow : Window
             if (selected.Contains(f.FullName)) ClipList.SelectedItems.Add(item);
             if (item.Thumbnail == null) _ = LoadThumbnailAsync(item, f);
         }
-        CountText.Text = filter == null ? $"클립 {files.Count}개" : $"{ClipList.Items.Count}개 표시 (전체 {files.Count}개)";
+        _clipsInFolder = files.Count;
+        CountText.Text = filter == null ? $"{files.Count}개" : $"{ClipList.Items.Count} / {files.Count}개";
         _ = Task.Run(() => ClipThumbnails.Prune(files));
     }
 
@@ -303,6 +319,7 @@ public partial class MainWindow : Window
         ShowOverlaySummary();
         UpdateHint();
         _applySettings();
+        if (ReferenceEquals(sender, ApplyButton)) ApplyText.Text = $"적용했습니다 ({DateTime.Now:HH:mm:ss})";
     }
 
     // ---- hotkey box: click it, then press the combination you want ----
@@ -384,9 +401,16 @@ public partial class MainWindow : Window
     private void ShowOverlaySummary()
     {
         int all = _settings.OverlayLayers.Count, active = _settings.ActiveLayers.Count;
-        OverlaySummaryText.Text = all == 0 ? "레이어 없음 — '레이어 편집'에서 주소를 넣으세요"
-            : active == all ? $"레이어 {all}개"
-            : $"레이어 {all}개 (사용 {active}개)";
+        string mode = _settings.OverlayMode.Trim().ToLowerInvariant() switch
+        {
+            "separate" => "오버레이: 따로 녹화",
+            "separate-auto" => "오버레이: 따로 녹화 · 자동 합성",
+            "live" => "오버레이: 녹화에 바로 합성",
+            _ => "오버레이 끔"
+        };
+        OverlaySummaryText.Text = all == 0 ? $"{mode}  ·  레이어 없음"
+            : active == all ? $"{mode}  ·  레이어 {all}개"
+            : $"{mode}  ·  레이어 {all}개 (사용 {active}개)";
     }
 
     /// <summary>Opens the drag-to-place window, over a frame of the selected clip if there is one, else over the screen as it is now.</summary>
@@ -432,6 +456,7 @@ public partial class MainWindow : Window
             return;
         }
         string path = clip.Path;
+        PausePlayer();
         new PreviewWindow(_settings, path, owner => EditLayersAsync(owner, path)) { Owner = this }.ShowDialog();
         RefreshClips();
     }
@@ -569,6 +594,7 @@ public partial class MainWindow : Window
             MessageBox.Show(this, "자를 클립을 하나만 선택해 주세요.", "Clipper");
             return;
         }
+        PausePlayer();
         new TrimWindow(_settings, clip.Path) { Owner = this }.ShowDialog();
         RefreshClips();
     }
@@ -602,12 +628,283 @@ public partial class MainWindow : Window
 
     private void Play_Click(object sender, RoutedEventArgs e) => PlaySelected();
 
-    private void ClipList_MouseDoubleClick(object sender, MouseButtonEventArgs e) => PlaySelected();
+    private void ClipList_MouseDoubleClick(object sender, MouseButtonEventArgs e) => TogglePlay();
 
     private void ClipList_KeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Enter) PlaySelected();
+        if (e.Key == Key.Enter) TogglePlay();
         else if (e.Key == Key.Delete) DeleteSelected();
+    }
+
+    // ---- the chosen clip, and playing it here ----
+
+    private readonly DispatcherTimer _playTimer = new() { Interval = TimeSpan.FromMilliseconds(100) };
+    private bool _refreshing;       // the list is being filled again: its selection events mean nothing
+    private int _clipsInFolder;
+    private string? _shownKey;      // what the right-hand side shows now (the chosen clip's path, or the chosen set)
+    private string? _proxy;         // a temporary H.264 copy, played when the player cannot decode the clip itself
+    private bool _playerOpening, _playerLoaded, _playing, _syncing;
+    private double _duration;
+    private int _stillRequest;
+
+    private void ClipList_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (!_refreshing) UpdateDetail();
+    }
+
+    /// <summary>Shows the chosen clip (or what can be done with several) beside the list.</summary>
+    private void UpdateDetail()
+    {
+        var chosen = ClipList.SelectedItems.Cast<ClipItem>().ToList();
+        EmptyPanel.Visibility = chosen.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        DetailPanel.Visibility = chosen.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (chosen.Count == 0)
+        {
+            ClosePlayer();
+            _shownKey = null;
+            bool any = _clipsInFolder > 0;
+            EmptyTitle.Text = any ? "클립을 골라 보세요" : "아직 클립이 없습니다";
+            EmptyText.Text = any
+                ? "왼쪽에서 클립을 누르면 여기서 바로 재생하고, 자르거나 내보낼 수 있습니다. Ctrl이나 Shift로 여러 개를 고르면 합칠 수 있습니다."
+                : $"{_settings.Hotkey}를 누르면 직전 {_settings.ClipSeconds}초가 저장됩니다. Valorant 킬 자동 클립은 설정에서 켭니다.";
+            return;
+        }
+
+        bool one = chosen.Count == 1;
+        var single = one ? Visibility.Visible : Visibility.Collapsed;
+        TrimButton.Visibility = OverlayAddButton.Visibility = OverlayPreviewButton.Visibility = VerticalButton.Visibility = ExternalButton.Visibility = single;
+        PlayerBar.Visibility = single;
+        MergeButton.Visibility = one ? Visibility.Collapsed : Visibility.Visible;
+
+        string key = string.Join("|", chosen.Select(c => c.Path));
+        if (key == _shownKey) return;
+        _shownKey = key;
+        ClosePlayer();
+        var first = chosen[0];
+        if (one)
+        {
+            DetailKind.Text = first.Kind;
+            DetailMeta.Text = $"{first.Created}  ·  {first.Size}";
+            DetailName.Text = first.Name;
+        }
+        else
+        {
+            DetailKind.Text = $"클립 {chosen.Count}개 선택";
+            DetailMeta.Text = "";
+            DetailName.Text = "'합치기'를 누르면 시간순으로 이어 붙인 새 파일을 만듭니다. 원본은 그대로 둡니다.";
+        }
+        PlayBadge.Visibility = single;
+        // The small picture at once; a full frame of the clip as soon as it has been read.
+        StillImage.Source = first.Thumbnail;
+        _ = LoadStillAsync(first.Path, ++_stillRequest);
+    }
+
+    private async Task LoadStillAsync(string path, int request)
+    {
+        try
+        {
+            var png = await ClipTools.GrabFrameAsync(_settings, path);
+            if (request == _stillRequest) StillImage.Source = FromPng(png);
+        }
+        catch
+        {
+            // The small picture stays.
+        }
+    }
+
+    private void PlayerArea_Click(object sender, MouseButtonEventArgs e) => TogglePlay();
+
+    private void PlayToggle_Click(object sender, RoutedEventArgs e) => TogglePlay();
+
+    /// <summary>Plays or pauses the chosen clip here in the window; the first time, it is opened first.</summary>
+    private void TogglePlay()
+    {
+        if (ClipList.SelectedItems.Count != 1 || ClipList.SelectedItem is not ClipItem clip || !File.Exists(clip.Path)) return;
+        if (_playerLoaded)
+        {
+            if (!_playing && Player.Position.TotalSeconds >= _duration - 0.05) Player.Position = TimeSpan.Zero;
+            SetPlaying(!_playing);
+            return;
+        }
+        if (_playerOpening) return;
+        _playerOpening = true;
+        PlayBadge.Visibility = Visibility.Collapsed;
+        ShowPlayerMessage("불러오는 중…");
+        Player.Visibility = Visibility.Visible;
+        Player.Source = new Uri(clip.Path);
+        Player.Play();
+    }
+
+    private void Player_MediaOpened(object sender, RoutedEventArgs e)
+    {
+        _duration = Player.NaturalDuration.HasTimeSpan ? Player.NaturalDuration.TimeSpan.TotalSeconds : 0;
+        if (_duration <= 0)
+        {
+            PlayerFailed("영상 길이를 읽을 수 없습니다.");
+            return;
+        }
+        _playerOpening = false;
+        _playerLoaded = true;
+        PositionSlider.Maximum = _duration;
+        PositionSlider.IsEnabled = true;
+        ShowPlayerMessage(null);
+        SetPlaying(true);
+        _playTimer.Start();
+    }
+
+    private async void Player_MediaFailed(object? sender, ExceptionRoutedEventArgs e)
+    {
+        string reason = e.ErrorException?.Message ?? "알 수 없는 오류";
+        if (_proxy != null || ClipList.SelectedItem is not ClipItem clip)
+        {
+            PlayerFailed(reason); // even the H.264 copy would not play
+            return;
+        }
+        // The built-in player cannot decode this clip's codec (AV1, typically): a small H.264 copy is played instead.
+        string key = _shownKey ?? "";
+        try
+        {
+            ShowPlayerMessage("이 코덱은 바로 재생할 수 없어 미리보기용 사본을 만드는 중…");
+            string proxy = await ClipTools.MakePreviewProxyAsync(_settings, clip.Path);
+            if (key != _shownKey || !_playerOpening)
+            {
+                DeleteLater(proxy); // another clip was chosen meanwhile
+                return;
+            }
+            _proxy = proxy;
+            Player.Source = new Uri(proxy);
+            Player.Play();
+        }
+        catch (Exception ex)
+        {
+            if (key == _shownKey) PlayerFailed($"{reason} / 변환 실패: {ex.Message}");
+        }
+    }
+
+    private void PlayerFailed(string reason)
+    {
+        _playerOpening = false;
+        ShowPlayerMessage($"여기서 재생할 수 없습니다: {reason}  ('다른 재생기로'를 눌러 보세요)");
+    }
+
+    private void Player_MediaEnded(object sender, RoutedEventArgs e) => SetPlaying(false);
+
+    private void SetPlaying(bool playing)
+    {
+        _playing = playing;
+        if (playing) Player.Play();
+        else Player.Pause();
+        PlayButtonIcon.Text = playing ? "\uE769" : "\uE768";
+    }
+
+    private void PausePlayer()
+    {
+        if (_playerLoaded && _playing) SetPlaying(false);
+    }
+
+    private void PlayTick()
+    {
+        if (!_playerLoaded) return;
+        double position = Math.Min(Player.Position.TotalSeconds, _duration);
+        _syncing = true;
+        PositionSlider.Value = position;
+        _syncing = false;
+        PositionText.Text = $"{position:0.0} / {_duration:0.0}초";
+    }
+
+    private void PositionSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_syncing || !_playerLoaded) return;
+        Player.Position = TimeSpan.FromSeconds(e.NewValue);
+        PositionText.Text = $"{e.NewValue:0.0} / {_duration:0.0}초";
+    }
+
+    private void ShowPlayerMessage(string? text)
+    {
+        PlayerMessage.Text = text ?? "";
+        PlayerMessageBox.Visibility = text == null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    /// <summary>Lets go of the clip (so it can be deleted or replaced) and puts the player back to "not opened".</summary>
+    private void ClosePlayer()
+    {
+        _playTimer.Stop();
+        _playerOpening = _playerLoaded = _playing = false;
+        _duration = 0;
+        try
+        {
+            Player.Stop();
+            Player.Close();
+            Player.Source = null;
+        }
+        catch
+        {
+            // nothing was open
+        }
+        Player.Visibility = Visibility.Collapsed;
+        _syncing = true;
+        PositionSlider.Value = 0;
+        _syncing = false;
+        PositionSlider.IsEnabled = false;
+        PositionText.Text = "";
+        PlayButtonIcon.Text = "\uE768";
+        PlayBadge.Visibility = Visibility.Visible;
+        ShowPlayerMessage(null);
+        if (_proxy != null) DeleteLater(_proxy);
+        _proxy = null;
+    }
+
+    /// <summary>The player lets go of a file a moment after it is closed, so a temporary copy is removed shortly after.</summary>
+    private static void DeleteLater(string file) => Task.Run(async () =>
+    {
+        for (int i = 0; i < 10; i++)
+        {
+            await Task.Delay(500);
+            try { File.Delete(file); return; }
+            catch { /* still held; try again */ }
+        }
+    });
+
+    // ---- the settings page ----
+
+    private void Settings_Click(object sender, RoutedEventArgs e) => ShowSettings(SettingsPage.Visibility != Visibility.Visible);
+
+    public void ShowSettings(bool show)
+    {
+        if (show) PausePlayer();
+        SettingsPage.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        ClipsPage.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
+        SettingsButtonIcon.Text = show ? "\uE72B" : "\uE713";
+        SettingsButtonText.Text = show ? "클립으로" : "설정";
+        ApplyText.Text = "";
+    }
+
+    /// <summary>For the automated check: what the player is doing.</summary>
+    public string PlayerState() => string.Create(System.Globalization.CultureInfo.InvariantCulture,
+        $"{(_playing ? "playing" : _playerLoaded ? "paused" : _playerOpening ? "opening" : "closed")} at {(_playerLoaded ? Player.Position.TotalSeconds : 0):0.0} of {_duration:0.0}s{(_proxy != null ? " (preview copy)" : "")}; shown: {(DetailPanel.Visibility == Visibility.Visible ? DetailKind.Text : "nothing")}");
+
+    public void PressPlay() => TogglePlay();
+
+    /// <summary>For the automated picture of the window: chooses the first clip.</summary>
+    public void ChooseFirstClip()
+    {
+        if (ClipList.Items.Count > 0) ClipList.SelectedIndex = 0;
+    }
+
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && SettingsPage.Visibility == Visibility.Visible && !HotkeyBox.IsKeyboardFocused)
+        {
+            ShowSettings(false);
+            e.Handled = true;
+        }
+        // Space plays or pauses, unless a button, a box or a drop-down has the keyboard.
+        else if (e.Key == Key.Space && ClipsPage.Visibility == Visibility.Visible &&
+                 Keyboard.FocusedElement is not (System.Windows.Controls.Primitives.ButtonBase or System.Windows.Controls.Primitives.TextBoxBase or System.Windows.Controls.ComboBox))
+        {
+            TogglePlay();
+            e.Handled = true;
+        }
     }
 
     private void Delete_Click(object sender, RoutedEventArgs e) => DeleteSelected();
@@ -625,6 +922,12 @@ public partial class MainWindow : Window
         if (clips.Count > 1 && MessageBox.Show(this, $"선택한 클립 {clips.Count}개를 휴지통으로 옮길까요?", "Clipper",
                 MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
             return;
+
+        // The player must let go of the clip first; it does so a moment after it is closed.
+        bool wasOpen = _playerLoaded || _playerOpening;
+        ClosePlayer();
+        _shownKey = null;
+        if (wasOpen) Thread.Sleep(300);
 
         foreach (var clip in clips)
         {
@@ -649,6 +952,8 @@ public partial class MainWindow : Window
     protected override void OnClosing(CancelEventArgs e)
     {
         // Closing the window only hides it; recording continues from the tray.
+        ClosePlayer(); // nothing keeps playing, or keeps a clip open, behind a hidden window
+        _shownKey = null;
         if (Application.Current is App { IsExiting: false })
         {
             e.Cancel = true;

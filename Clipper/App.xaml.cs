@@ -36,6 +36,8 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        // Every window gets a dark title bar to go with its dark inside.
+        EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler((sender, _) => DarkTitleBar.Apply((Window)sender)));
 
         // "--analyze <report> <video>..." runs the Valorant kill detector over recorded clips.
         // Handled before the single-instance check so it works while Clipper itself is running.
@@ -362,7 +364,7 @@ public partial class App : Application
         // "--window-shot <png>": draws the main window (off screen) with the clip list filled in and saves a picture of it.
         if (e.Args.Length >= 2 && e.Args[0] == "--window-shot")
         {
-            _ = RunWindowShotAsync(e.Args[1]);
+            _ = RunWindowShotAsync(e.Args[1], e.Args.Length > 2 ? e.Args[2] : "");
             return;
         }
         // "--merge <report> <clip>..." joins clips into one file and writes its path (or the error).
@@ -768,7 +770,7 @@ public partial class App : Application
         Shutdown();
     }
 
-    private async Task RunWindowShotAsync(string png)
+    private async Task RunWindowShotAsync(string png, string what)
     {
         try
         {
@@ -780,10 +782,36 @@ public partial class App : Application
                 WindowStartupLocation = WindowStartupLocation.Manual, Left = -6000, Top = -6000, ShowInTaskbar = false, ShowActivated = false
             };
             window.Show();
-            await Task.Delay(12000); // thumbnails are made one at a time
+            await Task.Delay(8000); // thumbnails are made one at a time
+            if (what == "settings") window.ShowSettings(true);
+            else if (what != "empty") window.ChooseFirstClip();
+            await Task.Delay(3000);
+            if (what.StartsWith("play:"))
+            {
+                // "play:<report>": plays the first clip here in the window and writes how that went.
+                var lines = new List<string> { $"before: {window.PlayerState()}" };
+                window.PressPlay();
+                for (int i = 0; i < 40 && !window.PlayerState().StartsWith("playing"); i++) await Task.Delay(500);
+                lines.Add($"after pressing play: {window.PlayerState()}");
+                await Task.Delay(1500);
+                lines.Add($"1.5 s later: {window.PlayerState()}");
+                window.PressPlay();
+                await Task.Delay(300);
+                lines.Add($"after pressing again: {window.PlayerState()}");
+                window.ShowSettings(true);
+                window.ShowSettings(false);
+                window.Close();
+                await Task.Delay(300);
+                lines.Add($"after closing the window: {window.PlayerState()}");
+                File.WriteAllLines(what[5..], lines);
+                Shutdown();
+                return;
+            }
 
             var content = (FrameworkElement)window.Content;
             var shot = new System.Windows.Media.Imaging.RenderTargetBitmap((int)content.ActualWidth, (int)content.ActualHeight, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+            if (content is System.Windows.Controls.Panel panel && panel.Background == null) panel.Background = window.Background; // the window's own colour is not part of its content
+            await Task.Delay(100);
             shot.Render(content);
             var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
             encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(shot));
@@ -831,6 +859,8 @@ public partial class App : Application
 
             var content = (FrameworkElement)window.Content;
             var shot = new System.Windows.Media.Imaging.RenderTargetBitmap((int)content.ActualWidth, (int)content.ActualHeight, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+            if (content is System.Windows.Controls.Panel panel && panel.Background == null) panel.Background = window.Background; // the window's own colour is not part of its content
+            await Task.Delay(100);
             shot.Render(content);
             var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
             encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(shot));
