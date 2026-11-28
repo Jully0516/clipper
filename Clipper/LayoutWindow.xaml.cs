@@ -129,12 +129,12 @@ public partial class LayoutWindow : Window
         if (vertical)
         {
             LayerButtons.Visibility = EditOnly.Visibility = CropButtons.Visibility = PresetPanel.Visibility = Visibility.Collapsed;
-            HelpText.Text = "세로 영상에서 각 레이어가 놓일 자리입니다. 레이어를 눌러 고르고, 끌어서 옮기고, 손잡이로 크기를 바꾸세요. 옮길 때 가장자리와 가운데에 달라붙으며, Ctrl을 누르면 붙지 않습니다.";
+            HelpText.Text = "세로 영상에서의 레이어 위치입니다. 드래그로 이동, 손잡이로 크기 조절. Ctrl을 누르면 스냅 해제.";
         }
 
-        foreach (string name in new[] { "항상", "킬 직후에만", "데스 직후에만", "킬·데스 직후에만", "2연속 킬에만", "3연속 킬에만", "4연속 킬에만", "5연속 킬 이상에만" }) ShowWhenBox.Items.Add(name);
-        foreach (string name in new[] { "없음", "서서히", "왼쪽에서", "오른쪽에서", "아래에서", "위에서", "튀어나오기", "확대에서 줄어들기" }) EntranceBox.Items.Add(name);
-        foreach (string name in new[] { "없음", "서서히", "왼쪽으로", "오른쪽으로", "위로", "아래로", "작아지며", "커지며" }) ExitBox.Items.Add(name);
+        foreach (string name in new[] { "항상", "킬 직후", "데스 직후", "킬·데스 직후", "2연속 킬", "3연속 킬", "4연속 킬", "5연속 킬 이상" }) ShowWhenBox.Items.Add(name);
+        foreach (string name in new[] { "없음", "페이드", "왼쪽에서", "오른쪽에서", "아래에서", "위에서", "커지며", "작아지며" }) EntranceBox.Items.Add(name);
+        foreach (string name in new[] { "없음", "페이드", "왼쪽으로", "오른쪽으로", "위로", "아래로", "작아지며", "커지며" }) ExitBox.Items.Add(name);
         foreach (string font in Fonts.SystemFontFamilies.Select(f => f.Source).Where(f => !f.Contains('#')).Distinct().OrderBy(f => f, StringComparer.CurrentCultureIgnoreCase)) TextFontBox.Items.Add(font);
         foreach (double speed in Speeds) MediaSpeedBox.Items.Add($"{speed:0.##}배");
         ShowPresets(null);
@@ -493,7 +493,7 @@ public partial class LayoutWindow : Window
     {
         if (_views.Count >= OverlayLayer.Max)
         {
-            InfoText.Text = $"레이어는 {OverlayLayer.Max}개까지 올릴 수 있습니다.";
+            InfoText.Text = $"레이어는 최대 {OverlayLayer.Max}개입니다.";
             return;
         }
         CommitBoxes();
@@ -508,7 +508,7 @@ public partial class LayoutWindow : Window
         if (_selected == null) return;
         if (_views.Count >= OverlayLayer.Max)
         {
-            InfoText.Text = $"레이어는 {OverlayLayer.Max}개까지 올릴 수 있습니다.";
+            InfoText.Text = $"레이어는 최대 {OverlayLayer.Max}개입니다.";
             return;
         }
         CommitBoxes();
@@ -578,7 +578,7 @@ public partial class LayoutWindow : Window
     private async void PickFile_Click(object sender, RoutedEventArgs e)
     {
         if (_selected == null) return;
-        var dialog = new Microsoft.Win32.OpenFileDialog { Title = "레이어에 올릴 파일", Filter = OverlayMedia.DialogFilter, CheckFileExists = true };
+        var dialog = new Microsoft.Win32.OpenFileDialog { Title = "파일 선택", Filter = OverlayMedia.DialogFilter, CheckFileExists = true };
         if (dialog.ShowDialog(this) != true) return;
         await UseFileAsync(dialog.FileName);
     }
@@ -599,7 +599,7 @@ public partial class LayoutWindow : Window
         FillProps();
         RebuildList();
         Arrange();
-        if (size == null) InfoText.Text = "파일의 크기를 읽지 못했습니다. 페이지 크기를 직접 맞춰 주세요.";
+        if (size == null) InfoText.Text = "파일 크기를 읽지 못했습니다. 페이지 크기를 직접 입력하세요.";
     }
 
     private void ClearFile_Click(object sender, RoutedEventArgs e)
@@ -719,20 +719,20 @@ public partial class LayoutWindow : Window
     {
         if (PresetNamed(PresetBox.Text) is not { } preset)
         {
-            InfoText.Text = "그 이름의 묶음이 없습니다.";
+            InfoText.Text = "해당 프리셋이 없습니다.";
             return;
         }
         _settings.OverlayPresets.Remove(preset);
         _settings.Save();
         ShowPresets(null);
-        InfoText.Text = $"묶음 '{preset.Name}'을(를) 지웠습니다.";
+        InfoText.Text = $"프리셋 '{preset.Name}' 삭제됨";
     }
 
     /// <summary>Keeps the layers as they are now under a name (replacing a set of that name). Sets are stored at once, whether or not the window is saved.</summary>
     private string SavePreset(string name)
     {
         name = name.Trim();
-        if (name.Length == 0) return "묶음의 이름을 먼저 적어 주세요.";
+        if (name.Length == 0) return "프리셋 이름을 입력하세요.";
         CommitBoxes();
         foreach (var v in _views) Clamp(v);
         var layers = _views.Select(v => v.Layer.Clone()).ToList();
@@ -740,16 +740,16 @@ public partial class LayoutWindow : Window
         else _settings.OverlayPresets.Add(new OverlayPreset { Name = name, Layers = layers });
         _settings.Save();
         ShowPresets(name);
-        return $"묶음 '{name}' 저장됨 (레이어 {layers.Count}개)";
+        return $"프리셋 '{name}' 저장됨 (레이어 {layers.Count}개)";
     }
 
     /// <summary>Replaces the layers being edited with a set's. They reach the settings only when the window is saved.</summary>
     private string LoadPreset(string name)
     {
-        if (PresetNamed(name) is not { } preset) return "그 이름의 묶음이 없습니다. 목록에서 골라 주세요.";
+        if (PresetNamed(name) is not { } preset) return "해당 프리셋이 없습니다.";
         CommitBoxes();
         ReplaceLayers(preset.Layers.Select(l => l.Clone()).ToList(), null);
-        return $"묶음 '{preset.Name}' 불러옴 (레이어 {preset.Layers.Count}개). 되돌리기로 이전 구성으로 돌아갈 수 있습니다.";
+        return $"프리셋 '{preset.Name}' 불러옴 (레이어 {preset.Layers.Count}개)";
     }
 
     /// <summary>Makes the views match a list of layers, keeping the live page of a layer that is in both and still shows the same thing.</summary>
@@ -881,7 +881,7 @@ public partial class LayoutWindow : Window
         foreach (var v in _views) Clamp(v);
         Record();
         var s = _selected;
-        if (s == null) InfoText.Text = _views.Count == 0 ? "레이어가 없습니다. '추가'를 누르고 주소, 파일 또는 텍스트를 넣으세요." : "";
+        if (s == null) InfoText.Text = _views.Count == 0 ? "레이어가 없습니다. '추가'를 눌러 만드세요." : "";
         else
         {
             var (px, py, pw, ph) = InPixels(s);
@@ -1281,11 +1281,11 @@ public partial class LayoutWindow : Window
         why = null;
         if (v.Frame == null || v.Frame.Length != v.PageWidth * v.PageHeight * 4)
         {
-            why = v.Host == null ? "이 레이어에는 주소나 파일이 없습니다." : "아직 페이지가 그려지지 않았습니다. 잠시 뒤에 다시 눌러주세요.";
+            why = v.Host == null ? "이 레이어에는 URL이나 파일이 없습니다." : "페이지 로딩 중입니다. 잠시 후 다시 시도하세요.";
             return null;
         }
         var bounds = ContentBounds(v.Frame, v.PageWidth, v.PageHeight);
-        if (bounds == null) why = "페이지에 보이는 내용이 없어서 자를 기준이 없습니다. 키를 누르는 등 내용이 보일 때 다시 눌러주세요.";
+        if (bounds == null) why = "페이지에 보이는 내용이 없습니다. 내용이 표시될 때 다시 시도하세요.";
         return bounds;
     }
 

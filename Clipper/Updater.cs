@@ -95,7 +95,7 @@ public static class Updater
     /// </summary>
     public static async Task<string> FetchAsync(UpdateInfo info, IProgress<(long Done, long Total)>? progress, CancellationToken ct)
     {
-        if (info.Size <= 0 || info.Size > 500L * 1024 * 1024) throw new InvalidOperationException("설치 파일의 크기가 이상합니다.");
+        if (info.Size <= 0 || info.Size > 500L * 1024 * 1024) throw new InvalidOperationException("설치 파일 크기가 올바르지 않습니다.");
         string folder = Path.Combine(Path.GetTempPath(), "clipper-update");
         Directory.CreateDirectory(folder);
         string file = Path.Combine(folder, $"ClipperSetup-{info.Version}.exe"), part = file + ".part";
@@ -104,7 +104,7 @@ public static class Updater
             using var http = Client();
             http.DefaultRequestHeaders.Accept.Clear();
             using var response = await http.GetAsync(info.SetupUrl, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-            if (!response.IsSuccessStatusCode) throw new InvalidOperationException($"설치 파일을 받지 못했습니다 (HTTP {(int)response.StatusCode}).");
+            if (!response.IsSuccessStatusCode) throw new InvalidOperationException($"다운로드 실패 (HTTP {(int)response.StatusCode}).");
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             long done = 0;
             await using (var from = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false))
@@ -115,20 +115,20 @@ public static class Updater
                 while ((read = await from.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
                 {
                     done += read;
-                    if (done > info.Size) throw new InvalidOperationException("받은 설치 파일이 릴리스에 적힌 것보다 큽니다. 쓰지 않았습니다.");
+                    if (done > info.Size) throw new InvalidOperationException("설치 파일 크기가 릴리스와 다릅니다.");
                     hash.AppendData(buffer, 0, read);
                     await to.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
                     progress?.Report((done, info.Size));
                 }
             }
             if (done != info.Size || Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant() != info.Sha256)
-                throw new InvalidOperationException("받은 설치 파일이 릴리스에 적힌 확인값과 다릅니다. 쓰지 않았습니다.");
+                throw new InvalidOperationException("체크섬이 일치하지 않아 설치하지 않았습니다.");
             File.Move(part, file, overwrite: true);
             return file;
         }
         catch (HttpRequestException ex)
         {
-            throw new InvalidOperationException($"설치 파일을 받지 못했습니다: {ex.Message}");
+            throw new InvalidOperationException($"다운로드 실패: {ex.Message}");
         }
         finally
         {

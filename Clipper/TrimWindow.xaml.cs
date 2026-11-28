@@ -26,7 +26,7 @@ public partial class TrimWindow : Window
         InitializeComponent();
         _settings = settings;
         _path = path;
-        Title = $"클립 자르기 — {Path.GetFileName(path)}";
+        Title = $"클립 자르기 - {Path.GetFileName(path)}";
         MessageText.Text = "불러오는 중…";
 
         _timer.Tick += (_, _) => Tick();
@@ -49,7 +49,7 @@ public partial class TrimWindow : Window
         _end = _duration;
         PositionSlider.Maximum = _duration;
         PositionSlider.IsEnabled = PlayButton.IsEnabled = SetStartButton.IsEnabled = SetEndButton.IsEnabled = SaveButton.IsEnabled = true;
-        MessageText.Text = "슬라이더로 위치를 옮기고 시작과 끝을 지정하세요.";
+        MessageText.Text = "시작과 끝 위치를 지정하세요.";
         ShowRange();
         _timer.Start();
         _opened.TrySetResult($"opened {_duration:0.00}s {Player.NaturalVideoWidth}x{Player.NaturalVideoHeight}{(_usedProxy ? " via preview copy" : "")}");
@@ -68,7 +68,7 @@ public partial class TrimWindow : Window
         // H.264 copy instead; cutting still works on the original file.
         try
         {
-            MessageText.Text = "미리보기용으로 변환하는 중…";
+            MessageText.Text = "미리보기 변환 중…";
             _proxy = await ClipTools.MakePreviewProxyAsync(_settings, _path);
             _usedProxy = true;
             Player.Source = new Uri(_proxy);
@@ -170,7 +170,7 @@ public partial class TrimWindow : Window
             Result = output;
             MessageText.Text = exact
                 ? $"저장됨: {Path.GetFileName(output)}"
-                : $"저장됨: {Path.GetFileName(output)} (GPU 인코더를 쓸 수 없어 시작 지점이 최대 2초 앞당겨졌을 수 있습니다)";
+                : $"저장됨: {Path.GetFileName(output)} (시작 지점이 최대 2초 앞당겨질 수 있음)";
         }
         catch (Exception ex)
         {

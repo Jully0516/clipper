@@ -200,7 +200,7 @@ public sealed class Settings
                     var restored = Read(BackupPath);
                     restored.Legacy = null;
                     restored.Write();
-                    Log.Report($"설정 파일을 읽을 수 없어 백업해 둔 설정으로 되돌렸습니다. 읽지 못한 파일은 {kept}(으)로 남겨 두었습니다.");
+                    Log.Report($"설정 파일이 손상되어 백업에서 복원했습니다. 손상된 파일: {kept}");
                     return restored;
                 }
             }
@@ -208,7 +208,7 @@ public sealed class Settings
             {
                 Log.Write($"settings: the backup could not be read either: {backup.Message}");
             }
-            Log.Report($"설정 파일을 읽을 수 없어 기본 설정으로 시작했습니다. 읽지 못한 파일은 {kept}(으)로 남겨 두었습니다.");
+            Log.Report($"설정 파일이 손상되어 기본값으로 시작합니다. 손상된 파일: {kept}");
             return new Settings();
         }
     }

@@ -33,7 +33,7 @@ public partial class PreviewWindow : Window
         _settings = settings;
         _clip = clip;
         _editLayers = editLayers;
-        Title = $"오버레이 미리보기 — {Path.GetFileName(clip)}";
+        Title = $"오버레이 미리보기 - {Path.GetFileName(clip)}";
         _timer.Tick += (_, _) => Tick();
         Loaded += async (_, _) => await RenderAsync();
     }
@@ -78,7 +78,7 @@ public partial class PreviewWindow : Window
         _duration = Player.NaturalDuration.HasTimeSpan ? Player.NaturalDuration.TimeSpan.TotalSeconds : 0;
         PositionSlider.Maximum = Math.Max(0.1, _duration);
         PlayButton.IsEnabled = EditButton.IsEnabled = SaveButton.IsEnabled = PositionSlider.IsEnabled = true;
-        MessageText.Text = "레이어가 지금 설정대로 들어간 모습입니다 (미리보기는 화질을 낮춘 것입니다).";
+        MessageText.Text = "저화질 미리보기입니다.";
         Seek(Math.Min(_resumeAt, Math.Max(0, _duration - 0.1)));
         _timer.Start();
         _opened.TrySetResult($"opened {_duration:0.00}s {Player.NaturalVideoWidth}x{Player.NaturalVideoHeight}");
@@ -149,7 +149,7 @@ public partial class PreviewWindow : Window
         _busy = true;
         SetPlaying(false);
         SaveButton.IsEnabled = EditButton.IsEnabled = false;
-        MessageText.Text = "원본 화질로 합성하는 중…";
+        MessageText.Text = "합성 중…";
         try
         {
             Result = await ClipTools.AddOverlayAsync(_settings, _clip);

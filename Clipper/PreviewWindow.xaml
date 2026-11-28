@@ -15,10 +15,8 @@
     <DockPanel Margin="16">
         <WrapPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
             <Button x:Name="PlayButton" Content="재생" Click="Play_Click" MinWidth="70" IsEnabled="False" />
-            <Button x:Name="EditButton" Content="레이어 편집…" Click="Edit_Click" IsEnabled="False"
-                    ToolTip="레이어의 위치·크기·자르기·효과를 고칩니다. 저장하면 미리보기를 다시 만듭니다." />
-            <Button x:Name="SaveButton" Content="이대로 합성해서 저장" Click="Save_Click" Style="{StaticResource Primary}" Margin="0,0,8,0" IsEnabled="False"
-                    ToolTip="원본 화질로 합성한 새 파일을 만듭니다. 원본 클립은 그대로 둡니다." />
+            <Button x:Name="EditButton" Content="레이어 편집…" Click="Edit_Click" IsEnabled="False" />
+            <Button x:Name="SaveButton" Content="합성해서 저장" Click="Save_Click" Style="{StaticResource Primary}" Margin="0,0,8,0" IsEnabled="False" />
             <Button Content="닫기" IsCancel="True" />
             <TextBlock x:Name="MessageText" VerticalAlignment="Center" Foreground="#A9AFBA" Margin="8,0,0,0" TextWrapping="Wrap" />
         </WrapPanel>

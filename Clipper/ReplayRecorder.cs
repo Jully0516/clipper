@@ -122,7 +122,7 @@ public sealed class ReplayRecorder : IDisposable
             {
                 Log.Write($"recorder: {ex.Message}");
                 Log.Report($"녹화 오류: {FirstLine(ex.Message)}");
-                SetStatus($"오류 — 재시도 중: {FirstLine(ex.Message)}");
+                SetStatus($"오류, 재시도 중: {FirstLine(ex.Message)}");
             }
 
             try { await Task.Delay(2000, ct).ConfigureAwait(false); }
@@ -133,7 +133,7 @@ public sealed class ReplayRecorder : IDisposable
     private async Task RunOnceAsync(CancellationToken ct)
     {
         var ffmpeg = FfmpegLocator.Find(_settings)
-                     ?? throw new FileNotFoundException("ffmpeg.exe를 찾을 수 없습니다. 설치하거나 settings.json의 FfmpegPath를 지정하세요.");
+                     ?? throw new FileNotFoundException("ffmpeg.exe를 찾을 수 없습니다.");
 
         SetStatus("시작하는 중…");
         _encoder ??= await DetectEncoderAsync(ffmpeg, ct).ConfigureAwait(false);
@@ -145,7 +145,7 @@ public sealed class ReplayRecorder : IDisposable
             catch (Exception ex)
             {
                 Log.Write($"audio disabled for this run: {ex.Message}");
-                Log.Report($"소리를 녹음하지 못하고 있습니다 (영상만 녹화됩니다): {FirstLine(ex.Message)}");
+                Log.Report($"소리 녹음 실패 (영상만 녹화됨): {FirstLine(ex.Message)}");
             }
         }
 

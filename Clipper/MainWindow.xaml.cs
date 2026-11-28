@@ -55,13 +55,13 @@ public partial class MainWindow : Window
 
         foreach (string name in new[] { "높음", "보통", "낮음" }) QualityBox.Items.Add(name);
         QualityBox.SelectedIndex = Math.Max(0, Array.IndexOf(QualityLevels, _settings.QualityLevel.ToLowerInvariant()) is var q and >= 0 ? q : 1);
-        foreach (string name in new[] { "AV1 (가장 작음)", "HEVC", "H.264 (어디서나 재생)" }) CodecBox.Items.Add(name);
+        foreach (string name in new[] { "AV1 (용량 작음)", "HEVC", "H.264 (호환성 좋음)" }) CodecBox.Items.Add(name);
         CodecBox.SelectedIndex = Array.IndexOf(Codecs, _settings.VideoCodec.ToLowerInvariant()) is var c and >= 0 ? c : 0;
 
         foreach (string name in new[] { "게임 소리만", "PC 전체" }) AudioBox.Items.Add(name);
         AudioBox.SelectedIndex = _settings.AudioMode.Equals("system", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
 
-        foreach (string name in new[] { "끔", "따로 녹화 (버튼으로 합성)", "따로 녹화 (자동 합성)", "녹화에 바로 합성 (CPU 사용)" }) OverlayModeBox.Items.Add(name);
+        foreach (string name in new[] { "끔", "따로 녹화 (수동 합성)", "따로 녹화 (자동 합성)", "실시간 합성 (CPU 사용)" }) OverlayModeBox.Items.Add(name);
         OverlayModeBox.SelectedIndex = Math.Max(0, Array.IndexOf(OverlayModes, _settings.OverlayMode.Trim().ToLowerInvariant()));
         ShowOverlaySummary();
 
@@ -75,7 +75,7 @@ public partial class MainWindow : Window
         ShowProblems();
         VersionText.Text = $"버전 {Installer.Version}{(Installer.RunningInstalled ? " (설치됨)" : "")}";
         InstallButton.Visibility = Installer.RunningInstalled ? Visibility.Collapsed : Visibility.Visible;
-        if (Installer.IsInstalled && !Installer.RunningInstalled) InstallButton.Content = "설치된 것 업데이트…";
+        if (Installer.IsInstalled && !Installer.RunningInstalled) InstallButton.Content = "설치된 버전 업데이트…";
 
         CheckUpdatesBox.IsChecked = _settings.CheckUpdates;
         CheckUpdatesBox.Visibility = Updater.Repo(_settings).Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -110,7 +110,7 @@ public partial class MainWindow : Window
     private void ProblemDetails_Click(object sender, RoutedEventArgs e)
     {
         var lines = Log.Problems.Reverse().Select(x => $"{x.At:MM-dd HH:mm:ss}  {x.Text}{(x.Times > 1 ? $"  (×{x.Times})" : "")}");
-        MessageBox.Show(this, string.Join("\n\n", lines), "Clipper — 일어난 문제", MessageBoxButton.OK, MessageBoxImage.Warning);
+        MessageBox.Show(this, string.Join("\n\n", lines), "Clipper 오류 내역", MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
     private void ProblemLog_Click(object sender, RoutedEventArgs e) => App.OpenFolder(Settings.AppDataDir);
@@ -135,7 +135,7 @@ public partial class MainWindow : Window
         if (_updateFetch != null) return;
         var found = Updater.Found;
         UpdateBar.Visibility = found != null && found.Version != _updateHidden ? Visibility.Visible : Visibility.Collapsed;
-        if (found != null) UpdateText.Text = $"새 버전 {found.Version}이(가) 나왔습니다 (지금 {Installer.Version}, 설치 파일 {found.Size / 1048576.0:0} MB).";
+        if (found != null) UpdateText.Text = $"새 버전 {found.Version} (현재 {Installer.Version}, {found.Size / 1048576.0:0} MB)";
     }
 
     private async void UpdateGet_Click(object sender, RoutedEventArgs e)
@@ -148,7 +148,7 @@ public partial class MainWindow : Window
         if (Updater.Found is not { } found) return;
         var fetch = _updateFetch = new CancellationTokenSource();
         UpdateGetButton.Content = "취소";
-        var progress = new Progress<(long Done, long Total)>(x => UpdateText.Text = $"새 버전 {found.Version}을(를) 받는 중… {x.Done / 1048576} / {x.Total / 1048576} MB");
+        var progress = new Progress<(long Done, long Total)>(x => UpdateText.Text = $"{found.Version} 다운로드 중… {x.Done / 1048576} / {x.Total / 1048576} MB");
         string? failed = null, setup = null;
         try
         {
@@ -157,16 +157,16 @@ public partial class MainWindow : Window
         }
         catch (OperationCanceledException)
         {
-            failed = "받기를 취소했습니다.";
+            failed = "다운로드를 취소했습니다.";
         }
         catch (Exception ex)
         {
-            failed = ex is InvalidOperationException ? ex.Message : $"새 버전을 받지 못했습니다: {ex.Message}";
+            failed = ex is InvalidOperationException ? ex.Message : $"업데이트 실패: {ex.Message}";
             Log.Write($"update: not fetched ({ex.GetType().Name}: {ex.Message})");
         }
         _updateFetch = null;
         fetch.Dispose();
-        UpdateGetButton.Content = "받아서 설치";
+        UpdateGetButton.Content = "업데이트";
         if (failed == null) ShowUpdateBar();
         else UpdateText.Text = failed;
     }
@@ -210,10 +210,10 @@ public partial class MainWindow : Window
         var fetch = _ffmpegFetch = new CancellationTokenSource();
         FfmpegGetButton.Content = "취소";
         FfmpegPickButton.IsEnabled = false;
-        FfmpegText.Text = "ffmpeg를 받는 중…";
+        FfmpegText.Text = "ffmpeg 다운로드 중…";
         var progress = new Progress<(long Done, long Total)>(x => FfmpegText.Text = x.Total > 0
-            ? $"ffmpeg를 받는 중… {x.Done / 1048576} / {x.Total / 1048576} MB ({x.Done * 100 / x.Total}%)"
-            : $"ffmpeg를 받는 중… {x.Done / 1048576} MB");
+            ? $"ffmpeg 다운로드 중… {x.Done / 1048576} / {x.Total / 1048576} MB ({x.Done * 100 / x.Total}%)"
+            : $"ffmpeg 다운로드 중… {x.Done / 1048576} MB");
         string? failed = null;
         try
         {
@@ -221,23 +221,23 @@ public partial class MainWindow : Window
         }
         catch (OperationCanceledException)
         {
-            failed = "받기를 취소했습니다. ffmpeg가 없어 녹화와 클립 편집을 할 수 없습니다.";
+            failed = "다운로드를 취소했습니다. 녹화하려면 ffmpeg가 필요합니다.";
         }
         catch (Exception ex)
         {
-            failed = ex is InvalidOperationException ? ex.Message : $"ffmpeg를 받지 못했습니다: {ex.Message}";
+            failed = ex is InvalidOperationException ? ex.Message : $"ffmpeg 설치 실패: {ex.Message}";
             Log.Write($"ffmpeg setup failed: {ex.GetType().Name}: {ex.Message}");
         }
         _ffmpegFetch = null;
         fetch.Dispose();
-        FfmpegGetButton.Content = "자동으로 받기 (약 115 MB)";
+        FfmpegGetButton.Content = "ffmpeg 다운로드 (115 MB)";
         FfmpegPickButton.IsEnabled = true;
         if (failed != null)
         {
             FfmpegText.Text = failed;
             return;
         }
-        FfmpegText.Text = "ffmpeg가 없어 녹화와 클립 편집을 할 수 없습니다.";
+        FfmpegText.Text = "녹화하려면 ffmpeg가 필요합니다.";
         ShowFfmpegBar();
         Log.ClearProblems(); // what was reported so far was the missing ffmpeg
         _applySettings();    // recording can start now
@@ -246,7 +246,7 @@ public partial class MainWindow : Window
 
     private void FfmpegPick_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new Microsoft.Win32.OpenFileDialog { Title = "ffmpeg.exe 고르기", Filter = "ffmpeg.exe|ffmpeg.exe|프로그램|*.exe" };
+        var dialog = new Microsoft.Win32.OpenFileDialog { Title = "ffmpeg.exe 선택", Filter = "ffmpeg.exe|ffmpeg.exe|프로그램|*.exe" };
         if (dialog.ShowDialog(this) != true) return;
         _settings.FfmpegPath = dialog.FileName;
         ShowFfmpegBar();
@@ -256,7 +256,7 @@ public partial class MainWindow : Window
 
     private void UpdateHint()
     {
-        HintText.Text = $"{_settings.Hotkey} — 직전 {_settings.ClipSeconds}초 저장";
+        HintText.Text = $"{_settings.Hotkey}: 직전 {_settings.ClipSeconds}초 저장";
         SaveButtonText.Text = $"지금 저장  ·  {_settings.Hotkey}";
     }
 
@@ -319,7 +319,7 @@ public partial class MainWindow : Window
         ShowOverlaySummary();
         UpdateHint();
         _applySettings();
-        if (ReferenceEquals(sender, ApplyButton)) ApplyText.Text = $"적용했습니다 ({DateTime.Now:HH:mm:ss})";
+        if (ReferenceEquals(sender, ApplyButton)) ApplyText.Text = $"적용됨 ({DateTime.Now:HH:mm:ss})";
     }
 
     // ---- hotkey box: click it, then press the combination you want ----
@@ -337,7 +337,7 @@ public partial class MainWindow : Window
         bool ok = (Application.Current as App)?.ResumeHotkey() ?? true;
         HotkeyBox.Text = _settings.Hotkey;
         UpdateHint();
-        if (!ok) HintText.Text = $"'{_settings.Hotkey}' 등록 실패 — 다른 프로그램이 쓰는 조합입니다";
+        if (!ok) HintText.Text = $"'{_settings.Hotkey}' 등록 실패: 다른 프로그램이 사용 중입니다";
     }
 
     private void HotkeyBox_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -404,9 +404,9 @@ public partial class MainWindow : Window
         string mode = _settings.OverlayMode.Trim().ToLowerInvariant() switch
         {
             "separate" => "오버레이: 따로 녹화",
-            "separate-auto" => "오버레이: 따로 녹화 · 자동 합성",
-            "live" => "오버레이: 녹화에 바로 합성",
-            _ => "오버레이 끔"
+            "separate-auto" => "오버레이: 따로 녹화 (자동 합성)",
+            "live" => "오버레이: 실시간 합성",
+            _ => "오버레이 꺼짐"
         };
         OverlaySummaryText.Text = all == 0 ? $"{mode}  ·  레이어 없음"
             : active == all ? $"{mode}  ·  레이어 {all}개"
@@ -447,12 +447,12 @@ public partial class MainWindow : Window
     {
         if (ClipList.SelectedItems.Count != 1 || ClipList.SelectedItem is not ClipItem clip || !File.Exists(clip.Path))
         {
-            MessageBox.Show(this, "미리 볼 클립을 하나만 선택해 주세요.", "Clipper");
+            MessageBox.Show(this, "클립을 하나만 선택하세요.", "Clipper");
             return;
         }
         if (!ClipTools.HasOverlay(clip.Path))
         {
-            MessageBox.Show(this, "이 클립에는 오버레이 녹화가 없습니다. 오버레이를 \"따로 녹화\"로 켠 뒤에 저장된 클립만 미리 볼 수 있습니다.", "Clipper");
+            MessageBox.Show(this, "오버레이를 따로 녹화한 클립이 아닙니다.", "Clipper");
             return;
         }
         string path = clip.Path;
@@ -490,7 +490,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             AutoStartBox.IsChecked = !AutoStartBox.IsChecked;
-            MessageBox.Show(this, $"시작 프로그램 설정을 바꾸지 못했습니다: {ex.Message}", "Clipper");
+            MessageBox.Show(this, $"시작 프로그램 설정 실패: {ex.Message}", "Clipper");
         }
     }
 
@@ -506,7 +506,7 @@ public partial class MainWindow : Window
                 ? new DirectoryInfo(_settings.OutputDir).GetFiles("*.mp4").Count(f => f.LastWriteTime < cutoff)
                 : 0;
             var answer = MessageBox.Show(this,
-                $"{days}일이 지난 클립을 휴지통으로 옮깁니다.\n지금 해당하는 클립: 약 {affected}개\n\n계속할까요?",
+                $"{days}일 지난 클립을 휴지통으로 옮깁니다 (지금 약 {affected}개).\n계속할까요?",
                 "Clipper", MessageBoxButton.OKCancel, MessageBoxImage.Question);
             if (answer != MessageBoxResult.OK)
             {
@@ -526,12 +526,12 @@ public partial class MainWindow : Window
     {
         if (ClipList.SelectedItems.Count != 1 || ClipList.SelectedItem is not ClipItem clip || !File.Exists(clip.Path))
         {
-            MessageBox.Show(this, "오버레이를 넣을 클립을 하나만 선택해 주세요.", "Clipper");
+            MessageBox.Show(this, "클립을 하나만 선택하세요.", "Clipper");
             return;
         }
         try
         {
-            HintText.Text = "오버레이를 합성하는 중…";
+            HintText.Text = "오버레이 합성 중…";
             string output = await ClipTools.AddOverlayAsync(_settings, clip.Path);
             RefreshClips();
             HintText.Text = $"저장됨: {Path.GetFileName(output)}";
@@ -548,7 +548,7 @@ public partial class MainWindow : Window
     {
         if (ClipList.SelectedItems.Count != 1 || ClipList.SelectedItem is not ClipItem clip || !File.Exists(clip.Path))
         {
-            MessageBox.Show(this, "세로로 내보낼 클립을 하나만 선택해 주세요.", "Clipper");
+            MessageBox.Show(this, "클립을 하나만 선택하세요.", "Clipper");
             return;
         }
         try
@@ -575,7 +575,7 @@ public partial class MainWindow : Window
                 if (window.ShowDialog() != true) return;
                 _settings.Save();
             }
-            HintText.Text = "세로 영상을 만드는 중…";
+            HintText.Text = "세로 영상 만드는 중…";
             string output = await ClipTools.ExportVerticalAsync(_settings, clip.Path);
             RefreshClips();
             HintText.Text = $"저장됨: {Path.GetFileName(output)}";
@@ -591,7 +591,7 @@ public partial class MainWindow : Window
     {
         if (ClipList.SelectedItems.Count != 1 || ClipList.SelectedItem is not ClipItem clip || !File.Exists(clip.Path))
         {
-            MessageBox.Show(this, "자를 클립을 하나만 선택해 주세요.", "Clipper");
+            MessageBox.Show(this, "클립을 하나만 선택하세요.", "Clipper");
             return;
         }
         PausePlayer();
@@ -605,12 +605,12 @@ public partial class MainWindow : Window
         var clips = ClipList.SelectedItems.Cast<ClipItem>().OrderBy(c => c.Created).Select(c => c.Path).ToList();
         if (clips.Count < 2)
         {
-            MessageBox.Show(this, "Ctrl 또는 Shift를 누른 채 클립을 두 개 이상 선택한 뒤 눌러주세요.", "Clipper");
+            MessageBox.Show(this, "합칠 클립을 2개 이상 선택하세요 (Ctrl/Shift).", "Clipper");
             return;
         }
         try
         {
-            HintText.Text = $"{clips.Count}개 클립을 합치는 중…";
+            HintText.Text = $"클립 {clips.Count}개 합치는 중…";
             string output = await ClipTools.MergeAsync(_settings, clips);
             RefreshClips();
             HintText.Text = $"저장됨: {Path.GetFileName(output)}";
@@ -663,10 +663,10 @@ public partial class MainWindow : Window
             ClosePlayer();
             _shownKey = null;
             bool any = _clipsInFolder > 0;
-            EmptyTitle.Text = any ? "클립을 골라 보세요" : "아직 클립이 없습니다";
+            EmptyTitle.Text = any ? "클립을 선택하세요" : "아직 클립이 없습니다";
             EmptyText.Text = any
-                ? "왼쪽에서 클립을 누르면 여기서 바로 재생하고, 자르거나 내보낼 수 있습니다. Ctrl이나 Shift로 여러 개를 고르면 합칠 수 있습니다."
-                : $"{_settings.Hotkey}를 누르면 직전 {_settings.ClipSeconds}초가 저장됩니다. Valorant 킬 자동 클립은 설정에서 켭니다.";
+                ? "Ctrl/Shift로 여러 개를 선택하면 합칠 수 있습니다."
+                : $"{_settings.Hotkey}를 누르면 직전 {_settings.ClipSeconds}초가 저장됩니다.";
             return;
         }
 
@@ -689,9 +689,9 @@ public partial class MainWindow : Window
         }
         else
         {
-            DetailKind.Text = $"클립 {chosen.Count}개 선택";
+            DetailKind.Text = $"클립 {chosen.Count}개 선택됨";
             DetailMeta.Text = "";
-            DetailName.Text = "'합치기'를 누르면 시간순으로 이어 붙인 새 파일을 만듭니다. 원본은 그대로 둡니다.";
+            DetailName.Text = "합치기를 누르면 시간순으로 이어 붙입니다.";
         }
         PlayBadge.Visibility = single;
         // The small picture at once; a full frame of the clip as soon as it has been read.
@@ -764,7 +764,7 @@ public partial class MainWindow : Window
         string key = _shownKey ?? "";
         try
         {
-            ShowPlayerMessage("이 코덱은 바로 재생할 수 없어 미리보기용 사본을 만드는 중…");
+            ShowPlayerMessage("미리보기 변환 중…");
             string proxy = await ClipTools.MakePreviewProxyAsync(_settings, clip.Path);
             if (key != _shownKey || !_playerOpening)
             {
@@ -784,7 +784,7 @@ public partial class MainWindow : Window
     private void PlayerFailed(string reason)
     {
         _playerOpening = false;
-        ShowPlayerMessage($"여기서 재생할 수 없습니다: {reason}  ('다른 재생기로'를 눌러 보세요)");
+        ShowPlayerMessage($"재생할 수 없습니다: {reason}");
     }
 
     private void Player_MediaEnded(object sender, RoutedEventArgs e) => SetPlaying(false);
@@ -942,7 +942,7 @@ public partial class MainWindow : Window
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, $"삭제하지 못했습니다: {ex.Message}", "Clipper");
+                MessageBox.Show(this, $"삭제 실패: {ex.Message}", "Clipper");
                 break;
             }
         }

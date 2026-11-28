@@ -561,7 +561,7 @@ public partial class App : Application
         DispatcherUnhandledException += (_, args) =>
         {
             Log.Write($"unhandled: {args.Exception}");
-            Log.Report($"예기치 못한 오류: {args.Exception.Message}");
+            Log.Report($"오류: {args.Exception.Message}");
             args.Handled = true;
         };
 
@@ -596,14 +596,14 @@ public partial class App : Application
             if (Log.Problems.LastOrDefault() is not { Times: 1 } latest || _window?.IsVisible == true) return;
             if (Environment.TickCount64 - _problemToldAt < 60_000) return;
             _problemToldAt = Environment.TickCount64;
-            _tray?.ShowBalloonTip(5000, "Clipper에 문제가 있습니다", latest.Text, WF.ToolTipIcon.Warning);
+            _tray?.ShowBalloonTip(5000, "Clipper 오류", latest.Text, WF.ToolTipIcon.Warning);
         });
 
         // A newer version: looked for a little after starting, then once a day; said once from the tray when the window is closed.
         Updater.FoundChanged += () => Dispatcher.BeginInvoke(() =>
         {
             if (Updater.Found is { } found && _window?.IsVisible != true)
-                _tray?.ShowBalloonTip(8000, "Clipper 새 버전", $"버전 {found.Version}이(가) 나왔습니다. Clipper 창을 열면 받아서 설치할 수 있습니다.", WF.ToolTipIcon.Info);
+                _tray?.ShowBalloonTip(8000, "Clipper 업데이트", $"{found.Version} 버전이 나왔습니다.", WF.ToolTipIcon.Info);
         });
         _ = Task.Run(async () =>
         {
@@ -705,7 +705,7 @@ public partial class App : Application
         catch (Exception ex)
         {
             Log.Write($"session highlights failed: {ex.Message}");
-            Log.Report($"게임 종료 후 킬 클립 합치기 실패: {ex.Message}");
+            Log.Report($"하이라이트 만들기 실패: {ex.Message}");
         }
     }
 
@@ -1018,7 +1018,7 @@ public partial class App : Application
         catch (Exception ex)
         {
             Log.Write($"overlay for clip failed: {ex.Message}");
-            Log.Report($"클립의 오버레이 처리 실패: {ex.Message}");
+            Log.Report($"오버레이 처리 실패: {ex.Message}");
         }
     }
 
@@ -1130,8 +1130,8 @@ public partial class App : Application
     {
         bool update = Installer.IsInstalled;
         if (!quiet && MessageBox.Show(
-                $"Clipper {Installer.Version}을(를) 이 PC에 {(update ? "다시 설치(업데이트)" : "설치")}합니다.\n\n위치: {Installer.InstallDir}\n" +
-                "시작 메뉴에 바로 가기가 생기고, Windows의 '설치된 앱'에서 제거할 수 있습니다.\n설정과 저장된 클립은 그대로 유지됩니다. 실행 중인 Clipper는 잠시 종료됩니다.\n\n계속할까요?",
+                $"Clipper {Installer.Version} {(update ? "다시 설치" : "설치")}\n\n{Installer.InstallDir}\n" +
+                "실행 중인 Clipper는 잠시 종료됩니다. 계속할까요?",
                 "Clipper 설치", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
         {
             Shutdown();
@@ -1154,7 +1154,7 @@ public partial class App : Application
     private void RunUninstall(bool quiet)
     {
         if (!quiet && MessageBox.Show(
-                $"Clipper를 이 PC에서 제거합니다.\n\n위치: {Installer.InstallDir}\n설정과 저장된 클립은 지우지 않습니다.\n\n계속할까요?",
+                $"Clipper를 제거할까요?\n\n{Installer.InstallDir}\n설정과 클립은 지우지 않습니다.",
                 "Clipper 제거", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
         {
             Shutdown();
@@ -1183,7 +1183,7 @@ public partial class App : Application
     {
         var recorder = _recorder;
         if (recorder == null) return;
-        string idleText = _settings.RecordOnlyInGame ? "대기 중 — Valorant를 켜면 녹화 시작" : "중지됨";
+        string idleText = _settings.RecordOnlyInGame ? "대기 중 (Valorant 실행 시 녹화)" : "중지됨";
         bool record = ShouldRecord;
         Task.Run(() =>
         {
@@ -1220,7 +1220,7 @@ public partial class App : Application
     {
         if (_hotkey == null) return true;
         bool ok = _hotkey.Register(_settings.Hotkey);
-        if (_tray != null) _tray.Text = $"Clipper — {_settings.Hotkey}로 클립 저장";
+        if (_tray != null) _tray.Text = $"Clipper - {_settings.Hotkey}로 클립 저장";
         return ok;
     }
 
@@ -1230,10 +1230,10 @@ public partial class App : Application
         if (!_hotkey.Register(_settings.Hotkey))
         {
             _tray?.ShowBalloonTip(5000, "단축키 등록 실패",
-                $"'{_settings.Hotkey}'을(를) 등록할 수 없습니다. 다른 프로그램이 사용 중이거나 형식이 잘못됐습니다.",
+                $"'{_settings.Hotkey}' 단축키를 등록할 수 없습니다. 다른 프로그램이 사용 중일 수 있습니다.",
                 WF.ToolTipIcon.Warning);
         }
-        if (_tray != null) _tray.Text = $"Clipper — {_settings.Hotkey}로 클립 저장";
+        if (_tray != null) _tray.Text = $"Clipper - {_settings.Hotkey}로 클립 저장";
     }
 
     private void CreateTray()

@@ -274,7 +274,7 @@ public static partial class ClipTools
     public static async Task<string> AddOverlayAsync(Settings settings, string clip, bool preview = false)
     {
         if (!HasOverlay(clip))
-            throw new InvalidOperationException("이 클립에는 오버레이 녹화가 없습니다. 오버레이를 \"따로 녹화\"로 켠 뒤에 저장된 클립에만 넣을 수 있습니다.");
+            throw new InvalidOperationException("오버레이를 따로 녹화한 클립이 아닙니다.");
         var ffmpeg = FfmpegLocator.Find(settings) ?? throw new FileNotFoundException("ffmpeg.exe를 찾을 수 없습니다.");
         string ffprobe = Path.Combine(Path.GetDirectoryName(ffmpeg) ?? "", "ffprobe.exe");
         if (!File.Exists(ffprobe)) throw new FileNotFoundException("ffprobe.exe를 찾을 수 없습니다.");
@@ -286,7 +286,7 @@ public static partial class ClipTools
 
         var overlays = await RecordedOverlaysAsync(settings, ffprobe, clip).ConfigureAwait(false);
         if (overlays.Count == 0)
-            throw new InvalidOperationException("합성할 오버레이가 없습니다. 이 클립에 녹화된 레이어가 모두 꺼져 있거나 파일 정보를 읽을 수 없습니다.");
+            throw new InvalidOperationException("합성할 오버레이가 없습니다. 레이어가 꺼져 있는지 확인하세요.");
         var inputs = new List<string> { "-hide_banner", "-loglevel", "error", "-y", "-i", clip };
         string graph;
         if (preview)

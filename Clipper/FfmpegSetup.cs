@@ -45,16 +45,16 @@ public static class FfmpegSetup
             }
             catch (HttpRequestException ex)
             {
-                throw new InvalidOperationException($"ffmpeg를 받을 곳에 연결하지 못했습니다: {ex.Message}");
+                throw new InvalidOperationException($"다운로드 서버에 연결할 수 없습니다: {ex.Message}");
             }
-            if (expected.Length != 64) throw new InvalidOperationException("받을 파일의 확인값(SHA-256)을 읽지 못했습니다.");
+            if (expected.Length != 64) throw new InvalidOperationException("체크섬(SHA-256)을 가져오지 못했습니다.");
 
             string actual;
             using (var response = await http.GetAsync(Address, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false))
             {
-                if (!response.IsSuccessStatusCode) throw new InvalidOperationException($"ffmpeg를 받지 못했습니다 (HTTP {(int)response.StatusCode}).");
+                if (!response.IsSuccessStatusCode) throw new InvalidOperationException($"다운로드 실패 (HTTP {(int)response.StatusCode}).");
                 long total = response.Content.Headers.ContentLength ?? 0;
-                if (total > MaxBytes) throw new InvalidOperationException("받을 파일이 예상보다 너무 큽니다.");
+                if (total > MaxBytes) throw new InvalidOperationException("파일 크기가 올바르지 않습니다.");
                 using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
                 await using (var from = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false))
                 await using (var to = new FileStream(zip, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16))
@@ -65,7 +65,7 @@ public static class FfmpegSetup
                     while ((read = await from.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
                     {
                         done += read;
-                        if (done > MaxBytes) throw new InvalidOperationException("받을 파일이 예상보다 너무 큽니다.");
+                        if (done > MaxBytes) throw new InvalidOperationException("파일 크기가 올바르지 않습니다.");
                         hash.AppendData(buffer, 0, read);
                         await to.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
                         progress?.Report((done, total));
@@ -73,7 +73,7 @@ public static class FfmpegSetup
                 }
                 actual = Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
             }
-            if (actual != expected) throw new InvalidOperationException("받은 파일이 게시된 확인값과 다릅니다. 손상됐거나 바뀐 파일이어서 쓰지 않았습니다.");
+            if (actual != expected) throw new InvalidOperationException("체크섬이 일치하지 않아 설치하지 않았습니다.");
 
             // Only the two programs are taken out, whatever folder the archive keeps them in.
             int found = 0;
@@ -91,12 +91,12 @@ public static class FfmpegSetup
                     found++;
                 }
             }
-            if (found == 0 || !File.Exists(Program)) throw new InvalidOperationException("받은 파일 안에 ffmpeg.exe가 없습니다.");
+            if (found == 0 || !File.Exists(Program)) throw new InvalidOperationException("압축 파일에 ffmpeg.exe가 없습니다.");
 
             if (!await RunsAsync(Program).ConfigureAwait(false))
             {
                 try { File.Delete(Program); } catch { /* left for the next try to replace */ }
-                throw new InvalidOperationException("받은 ffmpeg가 실행되지 않습니다.");
+                throw new InvalidOperationException("다운로드한 ffmpeg가 실행되지 않습니다.");
             }
             Log.Write($"ffmpeg set up in the data folder ({found} programs, {new FileInfo(Program).Length / 1048576} MB)");
             return Program;
