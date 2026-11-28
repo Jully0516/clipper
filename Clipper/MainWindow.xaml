@@ -1,0 +1,157 @@
+<Window x:Class="Clipper.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Clipper" Width="900" Height="680" MinWidth="640" MinHeight="360"
+        Background="#1E2026" Foreground="#E6E8EC" FontSize="13"
+        WindowStartupLocation="CenterScreen">
+    <Window.Resources>
+        <Style TargetType="Button">
+            <Setter Property="Padding" Value="12,6" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+            <Setter Property="MinHeight" Value="30" />
+        </Style>
+        <Style TargetType="TextBlock" x:Key="Label">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="Foreground" Value="#A9AFBA" />
+        </Style>
+    </Window.Resources>
+
+    <DockPanel Margin="16">
+        <!-- Shown while something has gone wrong -->
+        <Border x:Name="ProblemBar" DockPanel.Dock="Top" Background="#4A2A22" BorderBrush="#B5553C" BorderThickness="1" CornerRadius="4" Padding="10,6" Margin="0,0,0,12" Visibility="Collapsed">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="10,0,0,0">
+                    <Button Content="자세히" Click="ProblemDetails_Click" ToolTip="일어난 문제를 모두 봅니다" />
+                    <Button Content="로그 폴더" Click="ProblemLog_Click" ToolTip="clipper.log가 있는 폴더를 엽니다" />
+                    <Button Content="닫기" Click="ProblemClear_Click" Margin="0" ToolTip="알림을 지웁니다. 같은 문제가 다시 생기면 다시 뜹니다." />
+                </StackPanel>
+                <TextBlock x:Name="ProblemText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="#FFD8CC" />
+            </DockPanel>
+        </Border>
+        <!-- Shown when a newer version has been released -->
+        <Border x:Name="UpdateBar" DockPanel.Dock="Top" Background="#22402E" BorderBrush="#3F8A5A" BorderThickness="1" CornerRadius="4" Padding="10,6" Margin="0,0,0,12" Visibility="Collapsed">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="10,0,0,0">
+                    <Button x:Name="UpdateGetButton" Content="받아서 설치" Click="UpdateGet_Click"
+                            ToolTip="릴리스의 설치 파일을 받아, 릴리스에 적힌 크기와 확인값(SHA-256)이 맞는지 확인한 뒤 실행합니다. 설치 전에 한 번 더 묻습니다. 설정과 클립은 그대로 유지됩니다." />
+                    <Button Content="릴리스 보기" Click="UpdatePage_Click" ToolTip="브라우저에서 릴리스 페이지를 엽니다" />
+                    <Button Content="닫기" Click="UpdateHide_Click" Margin="0" />
+                </StackPanel>
+                <TextBlock x:Name="UpdateText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="#CFEFD9" />
+            </DockPanel>
+        </Border>
+        <!-- Shown while there is no ffmpeg to record with -->
+        <Border x:Name="FfmpegBar" DockPanel.Dock="Top" Background="#2A3350" BorderBrush="#4C66B0" BorderThickness="1" CornerRadius="4" Padding="10,6" Margin="0,0,0,12" Visibility="Collapsed">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="10,0,0,0">
+                    <Button x:Name="FfmpegGetButton" Content="자동으로 받기 (약 115 MB)" Click="FfmpegGet_Click"
+                            ToolTip="gyan.dev의 ffmpeg 공식 Windows 빌드(essentials)를 받아, 게시된 확인값(SHA-256)과 맞는지 확인한 뒤 Clipper의 데이터 폴더에 풉니다. 시스템에는 아무것도 설치하지 않습니다." />
+                    <Button x:Name="FfmpegPickButton" Content="직접 지정…" Click="FfmpegPick_Click" Margin="0" ToolTip="이미 가지고 있는 ffmpeg.exe를 고릅니다" />
+                </StackPanel>
+                <TextBlock x:Name="FfmpegText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="#D6DEFF"
+                           Text="ffmpeg가 없어 녹화와 클립 편집을 할 수 없습니다." />
+            </DockPanel>
+        </Border>
+        <!-- Status -->
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,14">
+            <Ellipse x:Name="StatusDot" Width="12" Height="12" Fill="#7A808C" VerticalAlignment="Center" Margin="0,0,8,0" />
+            <TextBlock x:Name="StatusText" Text="중지됨" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+        </StackPanel>
+
+        <!-- Settings -->
+        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+            <TextBlock Style="{StaticResource Label}" Text="클립 길이" />
+            <ComboBox x:Name="ClipLengthBox" Width="80" MinHeight="30" Margin="0,0,16,6" VerticalContentAlignment="Center" />
+            <TextBlock Style="{StaticResource Label}" Text="단축키" />
+            <TextBox x:Name="HotkeyBox" Width="190" MinHeight="30" Margin="0,0,16,6" VerticalContentAlignment="Center" Padding="6,0"
+                     IsReadOnly="True" Cursor="Hand" ToolTip="클릭한 뒤 원하는 키 조합을 누르세요"
+                     InputMethod.IsInputMethodEnabled="False"
+                     GotKeyboardFocus="HotkeyBox_GotKeyboardFocus" LostKeyboardFocus="HotkeyBox_LostKeyboardFocus"
+                     PreviewKeyDown="HotkeyBox_PreviewKeyDown" />
+            <TextBlock Style="{StaticResource Label}" Text="모니터" />
+            <ComboBox x:Name="MonitorBox" Width="60" MinHeight="30" Margin="0,0,16,6" VerticalContentAlignment="Center" />
+            <TextBlock Style="{StaticResource Label}" Text="화질" />
+            <ComboBox x:Name="QualityBox" Width="80" MinHeight="30" Margin="0,0,16,6" VerticalContentAlignment="Center" />
+            <TextBlock Style="{StaticResource Label}" Text="코덱" />
+            <ComboBox x:Name="CodecBox" Width="170" MinHeight="30" Margin="0,0,16,6" VerticalContentAlignment="Center" />
+            <TextBlock Style="{StaticResource Label}" Text="소리" />
+            <ComboBox x:Name="AudioBox" Width="120" MinHeight="30" Margin="0,0,16,6" VerticalContentAlignment="Center" />
+            <Button x:Name="ApplyButton" Content="적용" Click="Apply_Click" Margin="0,0,8,6" />
+        </WrapPanel>
+
+        <!-- Browser overlay (an OBS-style browser source drawn into clips) -->
+        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+            <TextBlock Style="{StaticResource Label}" Text="오버레이" />
+            <ComboBox x:Name="OverlayModeBox" Width="210" MinHeight="30" Margin="0,0,16,6" VerticalContentAlignment="Center" />
+            <Button x:Name="OverlayLayoutButton" Content="레이어 편집" Click="OverlayLayout_Click" Margin="0,0,12,6"
+                    ToolTip="오버레이 페이지를 여러 개 올리고, 각각 주소·자르기·위치·크기·투명도를 정합니다. 클립을 하나 선택해 두면 그 장면 위에서 맞출 수 있습니다." />
+            <TextBlock x:Name="OverlaySummaryText" Style="{StaticResource Label}" />
+        </WrapPanel>
+
+        <!-- Valorant automatic clips -->
+        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+            <CheckBox x:Name="OnlyInGameBox" Content="Valorant 실행 중에만 녹화" Foreground="#E6E8EC" VerticalAlignment="Center" Margin="0,0,16,0" Click="Valorant_Changed" />
+            <CheckBox x:Name="ValorantEnabledBox" Content="Valorant 킬 자동 클립" Foreground="#E6E8EC" VerticalAlignment="Center" Margin="0,0,16,0" Click="Valorant_Changed" />
+            <CheckBox x:Name="ClipDeathsBox" Content="데스도 클립" Foreground="#E6E8EC" VerticalAlignment="Center" Margin="0,0,16,0" Click="Valorant_Changed" />
+            <CheckBox x:Name="AutoHighlightsBox" Content="게임 종료 시 킬 클립 합치기" Foreground="#E6E8EC" VerticalAlignment="Center" Margin="0,0,16,0" Click="Valorant_Changed"
+                      ToolTip="Valorant를 끄면 그동안 자동 저장된 킬 클립을 시간순으로 이어 붙인 파일을 하나 더 만듭니다. 원본 클립은 그대로 둡니다." />
+            <TextBlock x:Name="ValorantStatusText" Style="{StaticResource Label}" />
+        </WrapPanel>
+
+        <!-- Housekeeping -->
+        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+            <CheckBox x:Name="AutoStartBox" Content="Windows 시작 시 실행" Foreground="#E6E8EC" VerticalAlignment="Center" Margin="0,0,24,0" Click="AutoStart_Changed" />
+            <TextBlock Style="{StaticResource Label}" Text="오래된 클립 자동 정리" />
+            <ComboBox x:Name="AutoDeleteBox" Width="90" MinHeight="30" VerticalContentAlignment="Center" SelectionChanged="AutoDelete_Changed" />
+            <CheckBox x:Name="CheckUpdatesBox" Content="새 버전 확인" Foreground="#E6E8EC" VerticalAlignment="Center" Margin="24,0,0,0" Click="CheckUpdates_Changed"
+                      ToolTip="시작할 때와 하루에 한 번, GitHub의 공개 릴리스 목록에서 새 버전이 있는지 봅니다. 이 PC나 설정에 관한 것은 아무것도 보내지 않습니다." />
+            <Button x:Name="InstallButton" Content="이 PC에 설치…" Click="Install_Click" Margin="24,0,0,0"
+                    ToolTip="지금 실행 중인 Clipper를 사용자 폴더에 설치하고 시작 메뉴에 등록합니다. 설정과 클립은 그대로 유지됩니다." />
+            <TextBlock x:Name="VersionText" Style="{StaticResource Label}" Margin="12,0,0,0" />
+        </WrapPanel>
+
+        <!-- Actions -->
+        <WrapPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
+            <Button Content="지금 클립 저장" Click="Save_Click" FontWeight="SemiBold" />
+            <Button Content="재생" Click="Play_Click" />
+            <Button Content="폴더 열기" Click="OpenFolder_Click" />
+            <Button Content="자르기" Click="Trim_Click" ToolTip="선택한 클립을 미리보며 앞뒤를 잘라 새 파일로 저장합니다" />
+            <Button Content="오버레이 넣기" Click="OverlayAdd_Click" ToolTip="'따로 녹화'로 저장된 클립에 오버레이 레이어를 합성한 새 파일을 만듭니다. 위치·크기·투명도는 지금 레이어 설정을 따릅니다." />
+            <Button Content="오버레이 미리보기" Click="OverlayPreview_Click" ToolTip="'따로 녹화'로 저장된 클립에 레이어가 지금 설정대로 들어간 모습을, 저장하기 전에 재생해 봅니다. 거기서 레이어를 고치고 바로 합성할 수 있습니다." />
+            <Button Content="합치기" Click="Merge_Click" ToolTip="Ctrl/Shift로 여러 클립을 선택한 뒤 누르면 시간순으로 이어 붙입니다" />
+            <Button Content="세로로 내보내기" Click="Vertical_Click" ToolTip="선택한 클립의 가운데를 9:16(1080×1920)으로 잘라 쇼츠·릴스용 파일을 만듭니다. 따로 녹화한 오버레이가 있으면 위치를 정해서 넣습니다." />
+            <Button Content="삭제" Click="Delete_Click" />
+            <TextBlock x:Name="HintText" Style="{StaticResource Label}" Margin="8,0,0,0" />
+        </WrapPanel>
+
+        <!-- What to show -->
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+            <TextBlock Style="{StaticResource Label}" Text="보기" />
+            <ComboBox x:Name="FilterBox" Width="110" MinHeight="28" VerticalContentAlignment="Center" SelectionChanged="Filter_Changed" />
+            <TextBlock x:Name="CountText" Style="{StaticResource Label}" Margin="12,0,0,0" />
+        </StackPanel>
+
+        <!-- Clips -->
+        <ListView x:Name="ClipList" SelectionMode="Extended" MouseDoubleClick="ClipList_MouseDoubleClick" KeyDown="ClipList_KeyDown"
+                  Background="#262931" Foreground="#E6E8EC" BorderBrush="#3A3E48">
+            <ListView.View>
+                <GridView>
+                    <GridViewColumn Header="" Width="112">
+                        <GridViewColumn.CellTemplate>
+                            <DataTemplate>
+                                <Border Width="96" Height="54" Background="#14161A">
+                                    <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
+                                </Border>
+                            </DataTemplate>
+                        </GridViewColumn.CellTemplate>
+                    </GridViewColumn>
+                    <GridViewColumn Header="종류" Width="110" DisplayMemberBinding="{Binding Kind}" />
+                    <GridViewColumn Header="클립" Width="330" DisplayMemberBinding="{Binding Name}" />
+                    <GridViewColumn Header="저장 시각" Width="150" DisplayMemberBinding="{Binding Created}" />
+                    <GridViewColumn Header="크기" Width="90" DisplayMemberBinding="{Binding Size}" />
+                </GridView>
+            </ListView.View>
+        </ListView>
+    </DockPanel>
+</Window>
